@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,4 +54,9 @@ test("tracked docs do not point at the git-ignored plan or the owner's clone lay
   for (const f of ["src/mint/README.md", "src/bridge/README.md", "third-party/README.md", "src/browser/README.md", "src/runtime/README.md", "src/server/README.md", "test/browser/README.md", "test/extension/README.md", "test/unit/README.md", "docs/research/04-browser-options.md", "docs/research/README.md"]) {
     assert.doesNotMatch(read(f), /01-planning|GitHub\/Pulled/, f);
   }
+});
+
+test("the extension's scripts stay within the 400-line budget (small enough to read in one sitting)", () => {
+  const lines = readdirSync(join(ROOT, "extension")).filter((f) => f.endsWith(".js")).reduce((n, f) => n + read(`extension/${f}`).split("\n").length - 1, 0);
+  assert.ok(lines <= 400, `extension/*.js is ${lines} lines; the budget is 400`);
 });

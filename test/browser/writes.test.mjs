@@ -43,10 +43,10 @@ test("E2: a real run (dryRun false) raises the counter by exactly 1 and reports 
 });
 
 test("E3: a run killed inside the commit reports possibleCommit true (and the server really did get the save); nothing is retried", async () => {
-  install("pw_kill", { manifestTransform: (m) => ({ ...m, timeoutSec: 1, minIntervalSec: 30 }) });
+  install("pw_kill", { manifestTransform: (m) => ({ ...m, timeoutSec: 3, minIntervalSec: 30 }) });
   const before = await counter();
   let err;
-  try { await runTool("pw_kill", { name: "Ada", delayMs: 4000, dryRun: false }); } catch (e) { err = e; }
+  try { await runTool("pw_kill", { name: "Ada", delayMs: 8000, dryRun: false }); } catch (e) { err = e; }
   assert.equal(err?.code, "timeout");
   const p = toErrorPayload(err).error;
   assert.equal(p.possibleCommit, true);

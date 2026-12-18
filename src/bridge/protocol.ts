@@ -81,7 +81,7 @@ export type Request =
   | { id: string; type: "snapshot"; tabId: number }
   /** Run model-written code (a function body, `return` the result) in the tab. Needs the explore window. Value: JSON. */
   | { id: string; type: "explore"; tabId: number; code: string; timeoutMs: number }
-  /** outerHTML of the tab. Value: { url, title, html }. Needs the explore window. */
+  /** HTML of the tab, same-origin iframes inlined as srcdoc. Value: { url, title, html }. Needs the explore window. */
   | { id: string; type: "capture"; tabId: number }
   | { id: string; type: "status" }
   | { id: string; type: "hello"; version: number; extVersion?: string };

@@ -49,12 +49,21 @@ export async function exploreOpen(chrome, origin) {
 }
 
 // Model-written outline of the page: roles, accessible names, trimmed text.
-const SNAPSHOT_JS = `(()=>{const o=[];const w=(e,d)=>{if(o.length>4000||d>30)return;const t=e.tagName.toLowerCase();if(/^(script|style|noscript|svg|template)$/.test(t))return;` +
+const SNAPSHOT_JS = `(()=>{const o=[];const w=(e,d)=>{if(o.length>4000||d>30)return;const t=e.tagName.toLowerCase();if(/^(script|style|noscript|svg|template)$/.test(t))return;let f=null;try{f=e.contentDocument}catch(x){}if(f&&f.body){o.push("  ".repeat(d)+'iframe "'+String((f.location||{}).pathname||"").slice(0,80)+'"');return w(f.body,d+1)}` +
   `const r=e.getAttribute("role")||({a:"link",button:"button",input:"textbox",select:"combobox",textarea:"textbox",h1:"heading",h2:"heading",h3:"heading",ul:"list",li:"listitem",table:"table",form:"form",nav:"navigation",main:"main"})[t];` +
   `const n=(e.getAttribute("aria-label")||e.getAttribute("alt")||e.getAttribute("placeholder")||"").slice(0,80);` +
   `const own=[...e.childNodes].filter(c=>c.nodeType===3).map(c=>c.textContent.trim()).join(" ").slice(0,120);` +
-  `if(r||n||own)o.push("  ".repeat(d)+(r||t)+(n?' "'+n+'"':"")+(own?": "+own:""));for(const c of e.children)w(c,d+1)};w(document.body,0);return o.join("\\n")})()`;
+  `if(r||n||own)o.push("  ".repeat(d)+(r||t)+(n?' "'+n+'"':"")+(own?": "+own:""));for(const c of e.children)w(c,d+1);const s=e.shadowRoot;if(s){o.push("  ".repeat(d+1)+"#shadow");for(const c of s.children)w(c,d+2)}};w(document.body,0);return o.join("\\n")})()`;
 
+// Runs in the page (injected as text): its HTML with every readable same-origin frame inlined as srcdoc, so a capture replays offline. Built on an inert copy (no fetches, live page untouched); srcdoc is spliced in as text because a Trusted Types page refuses setAttribute("srcdoc").
+function capturePage() {
+  const T = "wm" + Math.random().toString(36).slice(2), esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;"), ser = (d, n) => {
+    const c = document.implementation.createHTMLDocument("").importNode(d.documentElement, true), cf = c.querySelectorAll("iframe"), sub = [];
+    [...d.querySelectorAll("iframe")].forEach((f, i) => { try { const x = f.contentDocument; if (x && x.documentElement && cf[i] && n < 8) { cf[i].removeAttribute("srcdoc"); cf[i].setAttribute("data-wm-srcdoc", T + (sub.push(ser(x, n + 1)) - 1)); } } catch (e) { /* unreadable frame: left as it is */ } });
+    return sub.reduce((h, s, i) => h.split(`data-wm-srcdoc="${T}${i}"`).join(`srcdoc="${esc(s)}"`), c.outerHTML);
+  };
+  return { url: location.href, title: document.title, html: ser(document, 0) };
+}
 const execIn = (chrome, tabId, code, world, timeoutMs, errCode = "SCRIPT_ERROR") => {
   let timer;
   const timeout = new Promise((r) => { timer = setTimeout(() => r(err("TIMEOUT", `Page script did not finish within ${timeoutMs} ms`)), timeoutMs); });
@@ -139,7 +148,7 @@ export async function handleExplore(chrome, msg, helpersText) {
   if (!origin || !/^https?:/.test(origin)) return err("NO_TAB", `No http(s) tab with id ${msg.tabId}`);
   if (!(await chrome.permissions.contains({ origins: [`${origin}/*`] }))) return err("SITE_NOT_GRANTED", `Click 'Allow this site' in the website-mcp popup on ${origin}`);
   if (!(await exploreOpen(chrome, origin))) return err("EXPLORE_OFF", EXPLORE_OFF(origin));
-  const body = msg.type === "snapshot" ? SNAPSHOT_JS : msg.type === "capture" ? `({url:location.href,title:document.title,html:document.documentElement.outerHTML})` : `(async()=>{${msg.code}\n})()`;
+  const body = msg.type === "snapshot" ? SNAPSHOT_JS : msg.type === "capture" ? `(${capturePage})()` : `(async()=>{${msg.code}\n})()`;
   // Same challenge guard as a run: nothing runs on a checkpoint page, and a result or error from one is replaced by CHALLENGE.
   const code = `(async()=>{const wm=${helpersText};const ch=()=>{try{const c=wm.challenge();return c?{ok:false,challenge:c}:null}catch(e){return null}};` +
     `const c0=ch();if(c0)return c0;try{const v=await ${body};return ch()||{ok:true,value:JSON.stringify(v===undefined?null:v)};}catch(e){return ch()||{ok:false,message:String((e&&e.message)||e)};}})()`;

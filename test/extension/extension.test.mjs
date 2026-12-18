@@ -379,3 +379,39 @@ test("EXPLORE_OFF message names the choices", async () => {
   const r = await snap(mockChrome({ tabs: [tab(1, "/")] }));
   assert.match(r.error.message, /1 hour, 1 day, or until the browser closes/);
 });
+
+// ---- same-origin frames and open shadow roots ----
+test("snapshot script enters a readable frame and an open shadow root, and survives a frame whose document throws", async () => {
+  let calls;
+  const c = mockChrome({ tabs: [tab(1, "/")], store: exploreOn(), exec: (o) => { calls = o; return [{ result: { ok: true, value: "null" } }]; } });
+  await msg(c, { type: "snapshot", tabId: 1 });
+  const el = (tagName, attrs = {}, kids = [], extra = {}) => ({ tagName, getAttribute: (k) => attrs[k] ?? null, childNodes: kids.map((k) => (typeof k === "string" ? { nodeType: 3, textContent: k } : k)), children: kids.filter((k) => typeof k !== "string"), ...extra });
+  const inner = { location: { pathname: "/embedded/list" }, body: el("BODY", {}, [el("LI", {}, ["in frame"])]) };
+  const locked = el("IFRAME", { "aria-label": "Ad" });
+  Object.defineProperty(locked, "contentDocument", { get() { throw new Error("blocked"); } });
+  const body = el("BODY", {}, [el("IFRAME", {}, [], { contentDocument: inner }), locked, el("IFRAME", {}, [], { contentDocument: null }), el("DIV", {}, [], { shadowRoot: { children: [el("BUTTON", {}, ["in shadow"])] } })]);
+  const out = await vm.runInNewContext(calls.js[0].code, { document: { body } });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(JSON.parse(out.value), '  iframe "/embedded/list"\n      listitem: in frame\n  iframe "Ad"\n    #shadow\n      button: in shadow');
+});
+test("wm.docs and wm.challenge never throw on a frame that cannot be read: the page's own challenge is still reported", () => {
+  const locked = { src: "https://x.test/embed", get contentDocument() { throw new Error("blocked"); } };
+  const blockDoc = { title: "Security check", querySelectorAll: () => [], querySelector: () => null };
+  const broken = { title: "T", querySelectorAll: () => { throw new Error("detached"); }, querySelector: () => null };
+  const page = ({ path = "/p", frames = [locked] } = {}) => {
+    const document = { title: "T", querySelectorAll: (s) => (s === "iframe" ? frames : []), querySelector: () => null };
+    return { document, wm: vm.runInContext(helpers, vm.createContext({ location: { pathname: path }, document, setTimeout, Date })) };
+  };
+  const clean = page();
+  assert.deepEqual([...clean.wm.docs()], [clean.document], "an unreadable frame is skipped");
+  assert.equal(clean.wm.challenge(), null);
+  assert.match(page({ path: "/checkpoint/x" }).wm.challenge(), /challenge page path/, "the guard still works next to an unreadable frame");
+  const framed = page({ frames: [locked, { src: "", contentDocument: blockDoc }] });
+  assert.deepEqual([...framed.wm.docs()], [framed.document, blockDoc]);
+  assert.equal(framed.wm.challenge(), "page says: Security check (in a frame)");
+  assert.equal(page({ frames: [{ src: "", contentDocument: blockDoc, getBoundingClientRect: () => ({ width: 0, height: 0 }) }] }).wm.challenge(), null, "a frame that is not rendered does not count");
+  const odd = page({ frames: [{ src: "", contentDocument: broken }, { src: "", contentDocument: blockDoc }] });
+  assert.equal(odd.wm.challenge(), "page says: Security check (in a frame)", "a frame that cannot be checked is skipped, the next one is still checked");
+  const self = page(); self.document.querySelectorAll = (s) => (s === "iframe" ? [{ src: "", contentDocument: self.document }] : []);
+  assert.deepEqual([...self.wm.docs()], [self.document], "a document is listed once");
+});

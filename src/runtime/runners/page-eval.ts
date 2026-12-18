@@ -71,6 +71,8 @@ export class PageEvalRunner implements Runner {
       });
       const page = await context.newPage();
       await page.goto(url, { waitUntil: "domcontentloaded" });
+      // Frames inlined by page_capture (srcdoc) finish loading after DOMContentLoaded; wait for them, bounded, so an old capture can never hang here.
+      await page.waitForLoadState("load", { timeout: 5000 }).catch(() => {});
       const r = (await page.evaluate(composeEval(ctx.fn.toString(), ctx.input, readPageHelpers(), ctx.write ? { dryRun: ctx.write.dryRun } : undefined, signin))) as { ok: boolean; value?: unknown; message?: string; challenge?: string; signedOut?: boolean };
       if (r?.challenge && ctx.write && (r as { committed?: unknown }).committed === true) ctx.write.pageCommitted = true;
       if (r?.challenge) throw new BridgeError("CHALLENGE", `${manifest.name}: the capture shows a challenge or block (${r.challenge})`);

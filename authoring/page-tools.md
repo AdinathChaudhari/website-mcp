@@ -21,12 +21,22 @@ export default async ({ input, wm }) => {
 - It is serialised with `toString()` and sent to the tab, so it cannot see anything outside itself: no imports,
   no helper functions or constants above it, no closures. Put helpers inside the function.
 - It receives only `{ input, wm }`. `document`, `window`, `location` are the tab's own.
-- `wm.waitFor(selector, ms)`, `wm.text(selector)`, `wm.all(selector, mapFn)`, `wm.scrollIntoView(selector)`.
+- `wm.waitFor(selector, ms)`, `wm.text(selector)`, `wm.all(selector, mapFn)`, `wm.scrollIntoView(selector)`, `wm.docs()` (the top document plus every same-origin iframe document).
 - Read only. No clicks that change data, no form posts. One document: do not navigate away.
 - No network of its own. Refused at publish: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`,
   `eval`, `new Function`, `importScripts`, `chrome.*`, `document.cookie`, `localStorage`/`sessionStorage` writes,
   `indexedDB`, `window[...]`-style dynamic lookups, `.constructor`, `location` assignments, `window.open`.
   Read what is already in the DOM. If the data is only in an API response, that is a different tool.
+
+### Frames and shadow roots
+
+- `page_snapshot` marks a same-origin iframe with `iframe "<path>"` (a `srcdoc` frame reads `iframe "srcdoc"`) and an open shadow root with `#shadow`, then lists their content one level deeper.
+- Read frame content with `wm.docs()` (query each returned document) and shadow content with `el.shadowRoot`. No hand-written `contentDocument`.
+- `wm.text`, `wm.all`, `wm.waitFor` and the sign-in marker look at the top document only.
+- Captures inline same-origin frames as `srcdoc`, so they replay offline; inside a replayed frame `location` is `about:srcdoc`, and relative URLs resolve against the top page.
+- Captures do not hold shadow-root content, so a selector inside a shadow root cannot be capture-tested yet (the snapshot will still show it). Frames inside shadow roots are entered by the snapshot only.
+- Cross-origin and sandboxed frames are not readable and are skipped.
+- The challenge check also covers rendered same-origin frames; a block page inside a hidden or cross-origin frame is not seen.
 
 `tool.json` adds:
 

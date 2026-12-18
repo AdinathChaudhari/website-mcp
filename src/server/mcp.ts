@@ -80,19 +80,19 @@ const fixedTools = [
   {
     name: "page_snapshot",
     description:
-      "Page tools: DOM outline of an open tab (roles, accessible names, trimmed text), capped at 16 KiB with the full text spilled to a file. Refused unless the explore window is open for the tab's site.",
+      "Page tools: DOM outline of an open tab (roles, accessible names, trimmed text), capped at 16 KiB with the full text spilled to a file. Includes the content of same-origin iframes (marked `iframe \"<path>\"`) and open shadow roots (marked `#shadow`). Refused unless the explore window is open for the tab's site.",
     inputSchema: obj({ tabId: { type: "integer" } }, ["tabId"]),
   },
   {
     name: "page_explore",
     description:
-      "Page tools: run JavaScript in an open tab of the user's own browser (a function body; `return` a JSON-serialisable result; `document` is the page's). Read-only exploration only. REFUSED unless the popup's explore window is open for that site (the user opens it in the popup for 1 hour, 1 day, or until the browser closes). Result capped at 16 KiB.",
+      "Page tools: run JavaScript in an open tab of the user's own browser (a function body; `return` a JSON-serialisable result; `document` is the page's). Read-only exploration only. REFUSED unless the popup's explore window is open for that site (the user opens it in the popup for 1 hour, 1 day, or until the browser closes). Result capped at 16 KiB. `wm.docs()` returns the page's document plus every same-origin iframe document.",
     inputSchema: obj({ tabId: { type: "integer" }, code: { type: "string" } }, ["tabId", "code"]),
   },
   {
     name: "page_capture",
     description:
-      "Page tools: save the tab's outerHTML as a capture of draft `name` (drafts/<name>/captures/<n>.html, folder mode 700, files 600; never commit one). Returns the capture file name to use in capture test cases. Refused unless the explore window is open.",
+      "Page tools: save the tab's HTML (same-origin iframes inlined as srcdoc so they replay offline) as a capture of draft `name` (drafts/<name>/captures/<n>.html, folder mode 700, files 600; never commit one). Returns the capture file name to use in capture test cases. Refused unless the explore window is open.",
     inputSchema: obj({ tabId: { type: "integer" }, name: { type: "string" } }, ["tabId", "name"]),
   },
   {
