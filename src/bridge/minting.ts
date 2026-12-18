@@ -80,7 +80,7 @@ export async function pageExplore(args: { tabId?: unknown; code?: unknown }): Pr
   return v === undefined ? null : v;
 }
 
-/** Save the tab's outerHTML as drafts/<name>/captures/<n>.html (+ <n>.json with url/title). Dir mode 700, files 600. */
+/** Save the tab's HTML (same-origin frames inlined as srcdoc) as drafts/<name>/captures/<n>.html (+ <n>.json with url/title). Dir mode 700, files 600. */
 export async function pageCapture(args: { tabId?: unknown; name?: unknown }): Promise<{ capture: string; bytes: number; url: string; title: string }> {
   const id = tabId(args.tabId);
   if (typeof args.name !== "string" || !NAME_RE.test(args.name)) throw new InvalidInput("name must be the draft's tool name (^[a-z][a-z0-9_]{1,62}$)");

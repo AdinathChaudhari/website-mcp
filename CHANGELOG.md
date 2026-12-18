@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Page tools now see same-origin iframes and open shadow roots. `page_snapshot` enters them (marked `iframe "<path>"` and `#shadow`); `page_capture` inlines same-origin frame documents as `srcdoc` so captures replay offline (old captures load unchanged); `wm.docs()` returns the page document plus every same-origin frame document; and the `wm.challenge()` guard also checks rendered same-origin frames, so reads never run on a block page drawn inside a frame. Extension 0.1.1. `page-helpers.js` changed, so every approved **write** tool asks for approval again in the popup; read tools are unaffected. Reload the unpacked extension.
+
 Explore window is now a choice in the popup: Off, 1 hour, 1 day, or until the browser closes (session storage, fails closed). Replaces the fixed 15-minute window.
 
 ## 0.1.0

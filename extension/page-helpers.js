@@ -4,6 +4,13 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Write tools: the runner arms this once with the runtime's dryRun; the tool cannot re-arm it or set `saved` itself.
   let armed = false, dry = true, saved = false;
+  // The top document, then every readable (same-origin) iframe document, nested. Cross-origin and sandboxed frames read as null and are skipped. Never throws.
+  const docs = (keep, d = document, out = [d]) => {
+    let fs = [];
+    try { fs = [...d.querySelectorAll("iframe")]; } catch (e) { /* not a document */ }
+    for (const f of fs) try { const c = f.contentDocument; if (c && !out.includes(c) && out.length < 50 && (!keep || keep(f))) { out.push(c); docs(keep, c, out); } } catch (e) { /* unreadable frame */ }
+    return out;
+  };
   const wm = {
     _arm(d) { if (!armed) { armed = true; dry = d !== false; } },
     committed: () => saved,
@@ -58,18 +65,24 @@
       el.scrollIntoView({ block: "center" });
       return true;
     },
-    /** Why the page looks like a bot check / block, or null. Generic signals only: whole path segments, captcha frames, title and h1. */
+    docs: () => docs(), // [document, ...same-origin iframe documents]: query each one instead of hand-writing contentDocument
+    /** Why the page looks like a bot check / block, or null. Generic signals only: whole path segments, captcha frames, title and h1. Checks the page, then every rendered same-origin frame; a frame that cannot be checked is skipped, the page itself never is. */
     challenge() {
-      const heads = [document.title, ...[...document.querySelectorAll("h1")].map((e) => e.textContent || "")];
-      // Only a visible, sizeable widget counts: an invisible reCAPTCHA v3 badge or a 0x0 anchor frame is not a challenge.
-      const shown = (e) => { try { const r = e.getBoundingClientRect ? e.getBoundingClientRect() : { width: 100, height: 100 }; if (r.width < 50 || r.height < 50) return false; const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false; return r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; } catch (x) { return true; } };
-      const frame = [...document.querySelectorAll("iframe")].find((f) => /captcha|turnstile|challenges\.cloudflare/i.test(f.src || "") && shown(f));
-      if (/(^|\/)(checkpoint|captcha|security-check|authwall|sorry)(\/|$)/i.test(location.pathname)) return "challenge page path " + location.pathname;
-      const widget = document.querySelector(".g-recaptcha,.h-captcha,.cf-turnstile");
-      if (frame || (widget && shown(widget))) return "captcha on the page";
-      // Phrases must open a short title or h1 (a long article heading that merely mentions one is not a block page).
-      const bad = heads.map((t) => t.trim()).find((t) => t.length <= 80 && (/^((let.s|please) )?verify (that )?you(.re| are) (a )?(human|not a robot)|^are you a (robot|human)|^unusual traffic|^security check\b|^too many requests\b|^request denied\b/i.test(t) || /^(http |error )?(429|999)([^\w]*$|\s+(too many|request|error|denied|blocked))/i.test(t)));
-      return bad ? "page says: " + bad.slice(0, 60) : null;
+      // Only a visible, sizeable widget counts: an invisible reCAPTCHA v3 badge or a 0x0 anchor frame is not a challenge. Measured in the element's own window; `any` skips the in-viewport test.
+      const shown = (e, any) => { try { const v = (e.ownerDocument && e.ownerDocument.defaultView) || globalThis; const r = e.getBoundingClientRect ? e.getBoundingClientRect() : { width: 100, height: 100 }; if (r.width < 50 || r.height < 50) return false; const cs = v.getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false; return any || (r.right > 0 && r.bottom > 0 && r.left < v.innerWidth && r.top < v.innerHeight); } catch (x) { return true; } };
+      const check = (d) => {
+        const heads = [d.title, ...[...d.querySelectorAll("h1")].map((e) => e.textContent || "")];
+        const frame = [...d.querySelectorAll("iframe")].find((f) => /captcha|turnstile|challenges\.cloudflare/i.test(f.src || "") && shown(f));
+        const path = (d.defaultView || globalThis).location.pathname;
+        if (/(^|\/)(checkpoint|captcha|security-check|authwall|sorry)(\/|$)/i.test(path)) return "challenge page path " + path;
+        const widget = d.querySelector(".g-recaptcha,.h-captcha,.cf-turnstile");
+        if (frame || (widget && shown(widget))) return "captcha on the page";
+        // Phrases must open a short title or h1 (a long article heading that merely mentions one is not a block page).
+        const bad = heads.map((t) => t.trim()).find((t) => t.length <= 80 && (/^((let.s|please) )?verify (that )?you(.re| are) (a )?(human|not a robot)|^are you a (robot|human)|^unusual traffic|^security check\b|^too many requests\b|^request denied\b/i.test(t) || /^(http |error )?(429|999)([^\w]*$|\s+(too many|request|error|denied|blocked))/i.test(t)));
+        return bad ? "page says: " + bad.slice(0, 60) : null;
+      };
+      for (const d of docs((f) => shown(f, true))) try { const why = check(d); if (why) return d === document ? why : why + " (in a frame)"; } catch (e) { if (d === document) throw e; }
+      return null;
     },
     /** Human-paced scroll to load lazy sections. Bounded (<=50 steps), 150 ms+ pauses with jitter, stops after two steps with no new height, and stops at once on a challenge. */
     async scrollToLoad({ maxSteps = 10, pauseMs = 800 } = {}) {
